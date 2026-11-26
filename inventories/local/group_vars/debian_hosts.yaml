@@ -6,6 +6,7 @@
 # 1. Single Source of Truth for the admin identity
 admin_user: admin
 admin_group: admin
+admin_password: "{{ debian_admin_password }}"
 
 # 2. Connection Settings (inheriting from our identity variable)
 ansible_user: "{{ admin_user }}"
