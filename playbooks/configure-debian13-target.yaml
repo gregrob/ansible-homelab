@@ -12,7 +12,7 @@
 
 - name: Configure a Debian 13 Target (VM, LXC, or Raspberry Pi)
   hosts: debian_hosts
-  gather_facts: yes
+  gather_facts: false   # This is moved to a pre-task as we need to force it to run as root as first run wont have admin user
   environment: "{{ debian_noninteractive_env }}"
   
   vars_files:
@@ -22,8 +22,7 @@
     - ../group_vars/all/nas.yaml
     - ../group_vars/all/secrets-homelab-paths.yaml # Paths used in the secret server
     - ../group_vars/all/secrets-user.yaml          # Consistent secrets user for all these machines
-    - ../group_vars/all/topology.yaml              # gateway_ip_dns and friends - needed to resolve network_interfaces-derived vars below
-    
+    - ../group_vars/all/topology.yaml              # gateway_ip_dns and friends - needed to resolve network_interfaces-derived vars below   
     
   vars:
     admin_supplementary_groups:
@@ -38,6 +37,12 @@
     #specific_packages: []
           
   pre_tasks:
+    - name: Gather facts as root before bootstrapping admin
+      ansible.builtin.setup:
+      become: false
+      vars:
+        ansible_user: root
+
     - name: Validate target hardware type
       ansible.builtin.import_role:
         name: common
@@ -176,7 +181,8 @@
     # 1. Foundation & Identity (Root Escalation Required)
     # ---------------------------------------------------------
     # Identity — creates the admin user, configures sudoers & SSH
-    - { role: admin_user,               tags: [base],    become: true }
+    # admin does not exist at this point so ansible_user must be set to root to create the admin user
+    - { role: admin_user,               tags: [base],    vars: { ansible_user: root, ansible_become: false } }
 
     # LXC-specific base tuning (modifies system networking)
     - { role: disable_systemd_networkd, tags: [base],    become: true, when: target_type == 'lxc' }
@@ -206,13 +212,14 @@
     - { role: nfs_mounts,               tags: [storage],         become: true }
 
     # ---------------------------------------------------------
-    # 4. Repositories, Helpers & Secrets (Unprivileged / Admin User)
+    # 4. Repositories, Helpers & Secrets
     # ---------------------------------------------------------
     # Clones repos into user space (internal tasks escalate to root only for /srv paths)
     - { role: github_clone,             tags: [repos] }
     
     # Deploys 'cdh' shell shortcut and tab completion to home directory
-    - { role: homelab_nav,              tags: [helpers] }
+    # Deploys under /etc so needs root
+    - { role: homelab_nav,              tags: [helpers],         become: true }    
     
     # Dynamically connects and pulls secrets (skipped on the secrets server itself)
     - { role: secrets_connect,          tags: [secrets], when: not (is_secrets_server | default(false) | bool) }
