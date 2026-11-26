@@ -14,10 +14,15 @@ mgmt_vlan_id: 2
 gateway_ip_mgmt: 10.24.2.1
 dns_servers_gateway_mgmt: "{{ gateway_ip_mgmt }}"
 
-# VLAN 4 - APPS
+# VLAN 4 - Applications
 apps_vlan_id: 4
 gateway_ip_apps: 10.24.4.1
 dns_servers_gateway_apps: "{{ gateway_ip_apps }}"
+
+# VLAN 17 - Edge
+edge_vlan_id: 17
+gateway_ip_edge: 10.24.17.1
+dns_servers_gateway_edge: "{{ gateway_ip_edge }}"
 
 # VLAN 19 - DNS
 dns_vlan_id: 19
