@@ -34,7 +34,7 @@
 
 - name: Configure network interfaces
   hosts: network_config_target
-  gather_facts: yes
+  gather_facts: false   # This is moved to a pre-task as we need to force it to run as root as we may not have a admin user
 
   vars_files:
     - ../group_vars/all/vault.yaml 
@@ -42,6 +42,12 @@
     - ../group_vars/all/nas.yaml
 
   pre_tasks:
+    - name: Gather facts as root as admin may not be available
+      ansible.builtin.setup:
+      become: false
+      vars:
+        ansible_user: root
+
     - name: Validate target hardware type
       ansible.builtin.import_role:
         name: common
