@@ -43,6 +43,7 @@
     for sub in {{ vscode_server_cleanup_subdirs | join(' ') }}; do
       BASE="$HOME_DIR/$sub"
       [ -d "$BASE" ] || continue
+      server_root=$(dirname "$(dirname "$BASE")")
 
       NEWEST_DIR=$(find "$BASE" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)
 
@@ -68,9 +69,9 @@
         fi
 
         if [ "$is_active" -eq 0 ] && [ "$age_days" -ge "$MIN_AGE_DAYS" ]; then
-          printf 'STALE\t%s\t%s\t%sd\t%s\n' "$dir" "$size_kb" "$age_days" "$reason"
+          printf 'STALE\t%s\t%s\t%sd\t%s\t%s\t%s\n' "$dir" "$size_kb" "$age_days" "$reason" "$server_root" "$commit"
         else
-          printf 'SKIP\t%s\t%s\t%sd\t%s\n' "$dir" "$size_kb" "$age_days" "$reason"
+          printf 'SKIP\t%s\t%s\t%sd\t%s\t\t\n' "$dir" "$size_kb" "$age_days" "$reason"
         fi
       done < <(find "$BASE" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
     done
@@ -90,13 +91,15 @@
       {%- for res in _vscode_stale_scan.results | default([]) -%}
         {%- for line in res.stdout_lines | default([]) -%}
           {%- set parts = line.split('\t') -%}
-          {%- if parts | length >= 5 -%}
+          {%- if parts | length >= 7 -%}
             {%- set _ = entries.append({
               'status': parts[0],
               'path': parts[1],
               'size_kb': (parts[2] | int),
               'age': parts[3],
-              'reason': parts[4]
+              'reason': parts[4],
+              'server_root': parts[5],
+              'commit': parts[6]
             }) -%}
           {%- endif -%}
         {%- endfor -%}
@@ -108,7 +111,12 @@
     _vscode_stale_dirs: >-
       {%- set items = [] -%}
       {%- for e in _vscode_scanned_entries if e.status == 'STALE' -%}
-        {%- set _ = items.append({'path': e.path, 'size_kb': e.size_kb}) -%}
+        {%- set _ = items.append({
+          'path': e.path,
+          'size_kb': e.size_kb,
+          'server_root': e.server_root,
+          'commit': e.commit
+        }) -%}
       {%- endfor -%}
       {{ items }}
 
@@ -134,13 +142,14 @@
   loop_control:
     label: "{{ item.path }} ({{ (item.size_kb / 1024) | round(1) }} MiB)"
 
-- name: Show deleted (or to-be-deleted) VS Code server folders in red
-  ansible.builtin.debug:
-    msg: "\x1b[31m{{ 'Would delete' if ansible_check_mode else 'Deleted' }}: {{ item.path }} ({{ (item.size_kb / 1024) | round(1) }} MiB)\x1b[0m"
-  loop: "{{ _vscode_stale_dirs }}"
+- name: Remove leftover per-commit log, pid, and token files for stale versions
+  ansible.builtin.file:
+    path: "{{ item.0.server_root }}/.{{ item.0.commit }}.{{ item.1 }}"
+    state: absent
+  diff: false
+  loop: "{{ _vscode_stale_dirs | product(['log', 'pid', 'token']) | list }}"
   loop_control:
-    label: "{{ item.path | basename }}"
-  when: (_vscode_stale_dirs | length) > 0
+    label: ".{{ item.0.commit }}.{{ item.1 }}"
 
 - name: Calculate total space reclaimed (or reclaimable in check mode)
   ansible.builtin.set_fact:
