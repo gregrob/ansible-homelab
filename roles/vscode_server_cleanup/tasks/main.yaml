@@ -1,0 +1,157 @@
+---
+- name: Resolve target users when none are explicitly specified
+  ansible.builtin.shell: |
+    set -euo pipefail
+    for d in /home/* /root; do
+      [ -d "$d" ] || continue
+      u=$(basename "$d")
+      [ "$u" = "root" ] && echo "root:$d" || getent passwd "$u" | awk -F: '{print $1":"$6}'
+    done
+  args:
+    executable: /bin/bash
+  register: _vscode_resolved_users
+  changed_when: false
+  check_mode: false
+  when: vscode_server_cleanup_users | length == 0
+
+- name: Build normalized user list
+  ansible.builtin.set_fact:
+    _vscode_targets: >-
+      {%- set targets = [] -%}
+      {%- if vscode_server_cleanup_users | length > 0 -%}
+        {%- for u in vscode_server_cleanup_users -%}
+          {%- set home_dir = '/root' if u == 'root' else '/home/' ~ u -%}
+          {%- set _ = targets.append({'name': u, 'home': home_dir}) -%}
+        {%- endfor -%}
+      {%- else -%}
+        {%- for line in _vscode_resolved_users.stdout_lines | default([]) if line | trim | length > 0 -%}
+          {%- set parts = line.split(':', 1) -%}
+          {%- set _ = targets.append({'name': parts[0], 'home': parts[1]}) -%}
+        {%- endfor -%}
+      {%- endif -%}
+      {{ targets }}
+
+- name: Inspect VS Code server directories, active commits, and sizes
+  ansible.builtin.shell: |
+    set -euo pipefail
+    HOME_DIR="{{ item.home }}"
+    MIN_AGE_DAYS="{{ vscode_server_cleanup_min_age_days }}"
+
+    ACTIVE_KEYS=$(ps -eo args 2>/dev/null | grep -E '\.vscode-server(-insiders)?/(cli/servers|bin)/' | grep -v grep || true)
+    now_epoch=$(date +%s)
+
+    for sub in {{ vscode_server_cleanup_subdirs | join(' ') }}; do
+      BASE="$HOME_DIR/$sub"
+      [ -d "$BASE" ] || continue
+
+      NEWEST_DIR=$(find "$BASE" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)
+
+      while IFS= read -r -d '' dir; do
+        name=$(basename "$dir")
+        commit="${name#*-}"
+        mtime_epoch=$(stat -c %Y "$dir" 2>/dev/null || echo "$now_epoch")
+        age_days=$(( (now_epoch - mtime_epoch) / 86400 ))
+        size_kb=$(du -sk "$dir" 2>/dev/null | awk '{print $1}')
+        size_kb="${size_kb:-0}"
+
+        reason="stale"
+        is_active=0
+
+        if [ -n "$ACTIVE_KEYS" ] && echo "$ACTIVE_KEYS" | grep -qE "(${name}|${commit})"; then
+          is_active=1
+          reason="kept: active process"
+        elif [ "$dir" = "$NEWEST_DIR" ]; then
+          is_active=1
+          reason="kept: newest dir"
+        elif [ "$age_days" -lt "$MIN_AGE_DAYS" ]; then
+          reason="kept: age ${age_days}d < ${MIN_AGE_DAYS}d"
+        fi
+
+        if [ "$is_active" -eq 0 ] && [ "$age_days" -ge "$MIN_AGE_DAYS" ]; then
+          printf 'STALE\t%s\t%s\t%sd\t%s\n' "$dir" "$size_kb" "$age_days" "$reason"
+        else
+          printf 'SKIP\t%s\t%s\t%sd\t%s\n' "$dir" "$size_kb" "$age_days" "$reason"
+        fi
+      done < <(find "$BASE" -mindepth 1 -maxdepth 1 -type d -print0 2>/dev/null)
+    done
+  args:
+    executable: /bin/bash
+  register: _vscode_stale_scan
+  changed_when: false
+  check_mode: false
+  loop: "{{ _vscode_targets }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Parse scanned VS Code server directories
+  ansible.builtin.set_fact:
+    _vscode_scanned_entries: >-
+      {%- set entries = [] -%}
+      {%- for res in _vscode_stale_scan.results | default([]) -%}
+        {%- for line in res.stdout_lines | default([]) -%}
+          {%- set parts = line.split('\t') -%}
+          {%- if parts | length >= 5 -%}
+            {%- set _ = entries.append({
+              'status': parts[0],
+              'path': parts[1],
+              'size_kb': (parts[2] | int),
+              'age': parts[3],
+              'reason': parts[4]
+            }) -%}
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {{ entries }}
+
+- name: Build stale server directory list
+  ansible.builtin.set_fact:
+    _vscode_stale_dirs: >-
+      {%- set items = [] -%}
+      {%- for e in _vscode_scanned_entries if e.status == 'STALE' -%}
+        {%- set _ = items.append({'path': e.path, 'size_kb': e.size_kb}) -%}
+      {%- endfor -%}
+      {{ items }}
+
+- name: Show scanned VS Code server directories
+  ansible.builtin.debug:
+    msg: "[{{ item.status }}] {{ item.path }} — {{ (item.size_kb / 1024) | round(1) }} MiB ({{ item.age }}, {{ item.reason }})"
+  loop: "{{ _vscode_scanned_entries }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (_vscode_scanned_entries | length) > 0
+
+- name: Report when no VS Code server directories are found
+  ansible.builtin.debug:
+    msg: "No VS Code server version directories found under configured paths for {{ inventory_hostname }}."
+  when: (_vscode_scanned_entries | length) == 0
+
+- name: Remove inactive VS Code server version directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  diff: false
+  loop: "{{ _vscode_stale_dirs }}"
+  loop_control:
+    label: "{{ item.path }} ({{ (item.size_kb / 1024) | round(1) }} MiB)"
+
+- name: Show deleted (or to-be-deleted) VS Code server folders in red
+  ansible.builtin.debug:
+    msg: "\x1b[31m{{ 'Would delete' if ansible_check_mode else 'Deleted' }}: {{ item.path }} ({{ (item.size_kb / 1024) | round(1) }} MiB)\x1b[0m"
+  loop: "{{ _vscode_stale_dirs }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (_vscode_stale_dirs | length) > 0
+
+- name: Calculate total space reclaimed (or reclaimable in check mode)
+  ansible.builtin.set_fact:
+    _vscode_reclaimed_kb: "{{ _vscode_stale_dirs | map(attribute='size_kb') | sum | int }}"
+    _vscode_removed_count: "{{ _vscode_stale_dirs | length }}"
+
+- name: Report VS Code server cleanup savings
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}:
+      {{ 'Would free' if ansible_check_mode else 'Freed' }}
+      {{ (_vscode_reclaimed_kb / 1048576) | round(2) }} GiB
+      ({{ (_vscode_reclaimed_kb / 1024) | round(1) }} MiB)
+      across {{ _vscode_removed_count }} inactive VS Code server version(s).

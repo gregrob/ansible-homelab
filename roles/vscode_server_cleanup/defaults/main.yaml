@@ -1,0 +1,16 @@
+---
+# Target user home directories to clean.
+# By default, cleans the Ansible remote user's home; pass a list of usernames
+# (e.g., ["alice", "bob"]) or set to [] to scan all users under /home (plus /root).
+vscode_server_cleanup_users: []
+
+# Directories under each user's home to scan for versioned server folders.
+vscode_server_cleanup_subdirs:
+  - ".vscode-server/cli/servers"
+  - ".vscode-server/bin"
+  - ".vscode-server-insiders/cli/servers"
+  - ".vscode-server-insiders/bin"
+
+# Minimum age (in days) before an inactive server version is eligible for removal.
+# Set to 0 to remove all inactive versions immediately.
+vscode_server_cleanup_min_age_days: 7
