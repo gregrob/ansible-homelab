@@ -64,7 +64,7 @@
     for sub in {{ vscode_server_cleanup_subdirs | join(' ') }}; do
       BASE="$HOME_DIR/$sub"
       [ -d "$BASE" ] || continue
-      server_root=$(dirname "$(dirname "$BASE")")
+      server_root="$HOME_DIR/${sub%%/*}"
 
       NEWEST_DIR=$(find "$BASE" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -n 1 | cut -d' ' -f2- || true)
 
