@@ -1,0 +1,21 @@
+---
+# Clean up stale VS Code remote server versions across target hosts.
+#
+# Normal run (e.g. scheduled in Semaphore):
+#   ansible-playbook cleanup-vscode-server.yaml
+#
+# Check mode (dry run — reports reclaimable space without deleting):
+#   ansible-playbook cleanup-vscode-server.yaml --check
+#
+# Override minimum age in days:
+#   ansible-playbook cleanup-vscode-server.yaml -e '{"vscode_server_cleanup_min_age_days": 3}'
+
+- name: Clean up stale VS Code remote server versions
+  hosts: debian_hosts
+  gather_facts: true
+
+  vars_files:
+    - ../group_vars/all/vault.yaml
+
+  roles:
+    - { role: vscode_server_cleanup, tags: [vscode] }
