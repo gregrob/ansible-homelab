@@ -1,4 +1,19 @@
 ---
+# Role to clean up stale VS Code remote server installations and report
+# reclaimed (or reclaimable) disk space while protecting active versions.
+#
+# Steps performed:
+#  1. Resolve target user accounts when none are explicitly provided
+#  2. Build a normalized list of target users and home directories
+#  3. Scan VS Code server directories, age, size, and active/newest status
+#  4. Parse scan results and build the stale version list
+#  5. Display scanned directories or report when none are found
+#  6. Remove stale server directories and matching per-commit dot-files
+#  7. Calculate and report total space freed (or that would be freed in --check)
+
+# Discover local accounts with home directories under /home and /root when
+# vscode_server_cleanup_users is empty. Runs with check_mode: false so dry
+# runs still evaluate the full target user set.
 - name: Resolve target users when none are explicitly specified
   ansible.builtin.shell: |
     set -euo pipefail
@@ -14,6 +29,8 @@
   check_mode: false
   when: vscode_server_cleanup_users | length == 0
 
+# Normalize either the configured user list or the discovered passwd entries
+# into a consistent list of {name, home} dicts for looping.
 - name: Build normalized user list
   ansible.builtin.set_fact:
     _vscode_targets: >-
@@ -31,6 +48,10 @@
       {%- endif -%}
       {{ targets }}
 
+# Inspect each user's configured VS Code server paths. Protects any version
+# referenced by a running process or matching the newest directory by mtime,
+# enforces vscode_server_cleanup_min_age_days, and measures size in KiB.
+# check_mode: false ensures --check still gets real directory sizes.
 - name: Inspect VS Code server directories, active commits, and sizes
   ansible.builtin.shell: |
     set -euo pipefail
@@ -84,6 +105,8 @@
   loop_control:
     label: "{{ item.name }}"
 
+# Convert tab-delimited scan output into structured dictionaries for
+# reporting and filtering.
 - name: Parse scanned VS Code server directories
   ansible.builtin.set_fact:
     _vscode_scanned_entries: >-
@@ -106,6 +129,8 @@
       {%- endfor -%}
       {{ entries }}
 
+# Isolate entries marked STALE so removal and savings tasks only act on
+# eligible inactive versions.
 - name: Build stale server directory list
   ansible.builtin.set_fact:
     _vscode_stale_dirs: >-
@@ -120,6 +145,8 @@
       {%- endfor -%}
       {{ items }}
 
+# Print one line per scanned directory showing status, size, age, and why
+# each folder was either marked STALE or skipped.
 - name: Show scanned VS Code server directories
   ansible.builtin.debug:
     msg: "[{{ item.status }}] {{ item.path }} — {{ (item.size_kb / 1024) | round(1) }} MiB ({{ item.age }}, {{ item.reason }})"
@@ -128,11 +155,15 @@
     label: "{{ item.path | basename }}"
   when: (_vscode_scanned_entries | length) > 0
 
+# Explicit status line when no VS Code server directories exist under any
+# scanned path on the host.
 - name: Report when no VS Code server directories are found
   ansible.builtin.debug:
     msg: "No VS Code server version directories found under configured paths for {{ inventory_hostname }}."
   when: (_vscode_scanned_entries | length) == 0
 
+# Remove stale server version directories. diff: false prevents a multi-thousand-line
+# file tree diff from flooding the play output.
 - name: Remove inactive VS Code server version directories
   ansible.builtin.file:
     path: "{{ item.path }}"
@@ -142,6 +173,8 @@
   loop_control:
     label: "{{ item.path }} ({{ (item.size_kb / 1024) | round(1) }} MiB)"
 
+# Clean up per-commit .log, .pid, and .token files left in ~/.vscode-server
+# (or Insiders equivalent) for removed commits without touching extensions or data.
 - name: Remove leftover per-commit log, pid, and token files for stale versions
   ansible.builtin.file:
     path: "{{ item.0.server_root }}/.{{ item.0.commit }}.{{ item.1 }}"
@@ -151,11 +184,14 @@
   loop_control:
     label: ".{{ item.0.commit }}.{{ item.1 }}"
 
+# Sum candidate sizes in KiB and count removed versions so the final report
+# works identically in both normal mode and --check mode.
 - name: Calculate total space reclaimed (or reclaimable in check mode)
   ansible.builtin.set_fact:
     _vscode_reclaimed_kb: "{{ _vscode_stale_dirs | map(attribute='size_kb') | sum | int }}"
     _vscode_removed_count: "{{ _vscode_stale_dirs | length }}"
 
+# Display total space freed (or that would be freed in check mode) per host.
 - name: Report VS Code server cleanup savings
   ansible.builtin.debug:
     msg: >-
