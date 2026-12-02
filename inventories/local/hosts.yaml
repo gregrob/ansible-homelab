@@ -66,6 +66,8 @@ all:
           ansible_host: secrets-002.mgmt.gregrob.net
         ingress-002.edge.gregrob.net:
           ansible_host: ingress-002.edge.gregrob.net
+        ingress-003.edge.gregrob.net:
+          ansible_host: ingress-003.edge.gregrob.net
 
     # All physical machines
     pms:
@@ -92,6 +94,7 @@ all:
         secrets-002.mgmt.gregrob.net: {}
         nut-002.mgmt.gregrob.net: {}
         ingress-002.edge.gregrob.net: {}
+        ingress-003.edge.gregrob.net: {}
 
         ollama-001.apps.gregrob.net: {}
         frigate-002.apps.gregrob.net: {}
@@ -112,6 +115,7 @@ all:
         secrets-002.mgmt.gregrob.net: {}
         nut-002.mgmt.gregrob.net: {}
         ingress-002.edge.gregrob.net: {}
+        ingress-003.edge.gregrob.net: {}
 
         # Here for completness as LXCs are managed in the Proxmox GUI
         ollama-001.apps.gregrob.net: {}
