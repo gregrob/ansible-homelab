@@ -1,0 +1,20 @@
+---
+# Bootstrap: minimum prerequisites for a bare Debian host to be managed by Ansible.
+#
+# Runs as root (no become) BEFORE admin_user. A minimal Debian install ships without
+# sudo, so every later role that uses `become: true` fails with "sudo: not found"
+# (surfacing as "Module result deserialization failed") until it is installed.
+#
+# Not check-mode safe on a fresh host: --check only simulates the install, so later
+# become tasks that force a real run (e.g. the apt cache update in `packages`) will
+# still fail. Do one real run of the base tags first, then --check works normally.
+#
+# Keep this role minimal. Anything that is not required for Ansible itself to connect
+# and escalate belongs in `packages` or a later role.
+
+- name: Install sudo (required for become on later roles)
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600

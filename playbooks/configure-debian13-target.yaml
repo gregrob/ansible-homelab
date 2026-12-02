@@ -180,6 +180,11 @@
     # ---------------------------------------------------------
     # 1. Foundation & Identity (Root Escalation Required)
     # ---------------------------------------------------------
+    
+    # A minimal Debian install ships without sudo, so every later role that uses `become: true` fails 
+    # with "sudo: not found" (surfacing as "Module result deserialization failed") until it is installed.
+    - { role: bootstrap,                tags: [base],    vars: { ansible_user: root, ansible_become: false } }
+    
     # Identity — creates the admin user, configures sudoers & SSH
     # admin does not exist at this point so ansible_user must be set to root to create the admin user
     - { role: admin_user,               tags: [base],    vars: { ansible_user: root, ansible_become: false } }
