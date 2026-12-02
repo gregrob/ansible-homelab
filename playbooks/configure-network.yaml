@@ -34,20 +34,21 @@
 
 - name: Configure network interfaces
   hosts: network_config_target
-  gather_facts: false   # This is moved to a pre-task as we need to force it to run as root as we may not have a admin user
+  gather_facts: true
 
   vars_files:
     - ../group_vars/all/vault.yaml 
     - ../group_vars/all/topology.yaml    
     - ../group_vars/all/nas.yaml
 
-  pre_tasks:
-    - name: Gather facts as root as admin may not be available
-      ansible.builtin.setup:
-      become: false
-      vars:
-        ansible_user: root
+  # This particular playbook is typically run first on a fresh host to setup networking.
+  # An admin user account is most likely not available.
+  # And the operaitons this playbook does to setup networking need root privlidges.
+  # Therefore force this playbook as root.
+  vars:
+    ansible_user: root
 
+  pre_tasks:
     - name: Validate target hardware type
       ansible.builtin.import_role:
         name: common
@@ -130,4 +131,4 @@
       when: not (skip_confirmation | default(false) | bool)
 
   roles:
-    - { role: network_config, tags: [network], become: true }
+    - { role: network_config, tags: [network] }
