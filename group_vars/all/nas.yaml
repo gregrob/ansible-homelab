@@ -17,3 +17,6 @@ nas_nut_password: "{{ flashstor_nut_password }}"
 
 # Ansible Controller Backup Destination Path
 nas_folder_ansible_backup: "/share/server-ansible/backups"
+
+# Technitium DNS Backup Destination Path
+nas_folder_technitium_export: "/share/server-backup/application/technitium"

@@ -1,0 +1,68 @@
+---
+# Tasks: technitium_export (NAS copy)
+# Archives the export, encrypts it with gpg (AES256), then transfers it to the NAS via SCP.
+# Requires sshpass and gpg on the target host.
+
+- name: Set backup filename
+  ansible.builtin.set_fact:
+    technitium_export_archive: "{{ inventory_hostname }}-dns-export-{{ now().strftime('%Y%m%dT%H%M%S') }}.tar.gz.gpg"
+
+- name: Archive, encrypt and push to the NAS
+  block:
+    - name: Create local staging directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: technitium_export_
+      register: technitium_export_staging
+
+    - name: Create encrypted compressed tarball of the export
+      ansible.builtin.shell:
+        cmd: >
+          set -o pipefail;
+          tar -czf - -C {{ technitium_export_dir | dirname | quote }} {{ technitium_export_dir | basename | quote }} |
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3
+          --symmetric --cipher-algo AES256
+          --output {{ (technitium_export_staging.path ~ '/' ~ technitium_export_archive) | quote }} 3<<<"$BACKUP_PASS"
+        executable: /bin/bash
+      environment:
+        BACKUP_PASS: "{{ technitium_export_encryption_passphrase }}"
+      changed_when: true
+      no_log: true
+
+    - name: Ensure destination directory exists on NAS
+      ansible.builtin.command:
+        cmd: "sshpass -e ssh -o StrictHostKeyChecking=accept-new {{ technitium_export_nas_user }}@{{ technitium_export_nas_host }} 'mkdir -p {{ technitium_export_nas_dest_dir }}'"
+      environment:
+        SSHPASS: "{{ technitium_export_nas_password }}"
+      changed_when: false
+      no_log: true
+
+    - name: Push encrypted archive to NAS via SCP
+      ansible.builtin.command:
+        cmd: >
+          sshpass -e scp -o StrictHostKeyChecking=accept-new
+          {{ technitium_export_staging.path }}/{{ technitium_export_archive }}
+          {{ technitium_export_nas_user }}@{{ technitium_export_nas_host }}:{{ technitium_export_nas_dest_dir }}/
+      environment:
+        SSHPASS: "{{ technitium_export_nas_password }}"
+      changed_when: true
+      no_log: true
+
+    - name: Push latest readable summary to NAS via SCP
+      ansible.builtin.command:
+        cmd: >
+          sshpass -e scp -o StrictHostKeyChecking=accept-new
+          {{ technitium_export_dir }}/dns-summary.md
+          {{ technitium_export_nas_user }}@{{ technitium_export_nas_host }}:{{ technitium_export_nas_dest_dir }}/{{ inventory_hostname }}-dns-summary-latest.md
+      environment:
+        SSHPASS: "{{ technitium_export_nas_password }}"
+      changed_when: false
+      no_log: true
+      when: technitium_export_nas_plain_summary | bool
+
+  always:
+    - name: Clean up local staging directory
+      ansible.builtin.file:
+        path: "{{ technitium_export_staging.path }}"
+        state: absent
+      when: technitium_export_staging.path is defined

@@ -7,6 +7,23 @@
     fail_msg: "technitium_export_api_token is empty (check technitium_api_token in the vault)"
     quiet: true
 
+- name: Check for commands needed by the NAS copy
+  ansible.builtin.shell:
+    cmd: 'for c in sshpass gpg; do command -v "$c" >/dev/null 2>&1 || echo "$c"; done'
+  register: technitium_export_missing
+  changed_when: false
+  check_mode: false
+  when: technitium_export_nas_enabled | bool
+
+- name: Fail if required commands are missing
+  ansible.builtin.assert:
+    that: technitium_export_missing.stdout_lines | default([]) | length == 0
+    fail_msg: >-
+      Missing on {{ inventory_hostname }}: {{ technitium_export_missing.stdout_lines | default([]) | join(', ') }}.
+      Install them (e.g. add to specific_packages and run the packages role; the gpg command
+      is in the gnupg package), or set technitium_export_nas_enabled: false.
+    quiet: true
+
 - name: Export Technitium zones
   ansible.builtin.script:
     cmd: >-
@@ -23,4 +40,10 @@
 
 - name: Show result
   ansible.builtin.debug:
-      msg: "{{ technitium_export_result.stdout_lines | default(['Export skipped (check mode)']) }}"
+    msg: "{{ technitium_export_result.stdout_lines | default(['Export skipped (check mode)']) }}"
+
+- name: Copy the export to the NAS
+  ansible.builtin.import_tasks: nas.yaml
+  when:
+    - technitium_export_nas_enabled | bool
+    - not ansible_check_mode

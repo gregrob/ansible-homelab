@@ -8,3 +8,16 @@ technitium_export_include_internal: false
 technitium_export_zone_files: true
 # API token, linked from the vault variable
 technitium_export_api_token: "{{ technitium_api_token }}"
+
+# NAS copy (inherits from group_vars/all/nas.yaml)
+technitium_export_nas_enabled: true
+technitium_export_nas_host: "{{ nas_host }}"
+technitium_export_nas_user: "{{ nas_user }}"
+technitium_export_nas_password: "{{ nas_password }}"
+technitium_export_nas_dest_dir: "{{ nas_folder_technitium_export }}"
+
+# Encryption passphrase for the archive, linked from the vault variable
+technitium_export_encryption_passphrase: "{{ backup_encryption_passphrase }}"
+
+# Also push an unencrypted copy of dns-summary.md, readable straight off the NAS
+technitium_export_nas_plain_summary: true
