@@ -1,12 +1,14 @@
-# =============================================================================
-# Export a human readable summary of all Technitium DNS zones
-# Output is written on the target host: -e technitium_export_target=<host>
-# =============================================================================
-- name: Export Technitium DNS summary
+---
+# Export Technitium DNS Zones Playbook
+# Exports a human readable summary of all Technitium DNS zones, plus raw zone
+# files, to /srv/dns-export on the target hosts. Read-only against Technitium.
+#
+# Usage:
+#   ansible-playbook -i inventories/local/hosts.yaml playbooks/export-technitium.yaml --ask-vault-pass
+
+- name: Export Technitium DNS Summary
   hosts: technitium_export_target
   gather_facts: false
-
-  #become: true
 
   vars_files:
     - ../group_vars/all/vault.yaml
