@@ -1,0 +1,26 @@
+# =============================================================================
+# technitium_export - export a readable summary of all DNS zones
+# =============================================================================
+- name: Check the API token is defined
+  ansible.builtin.assert:
+    that: technitium_export_api_token | default('') | length > 0
+    fail_msg: "technitium_export_api_token is empty (check technitium_api_token in the vault)"
+    quiet: true
+
+- name: Export Technitium zones
+  ansible.builtin.script:
+    cmd: >-
+      technitium_export.py
+      --url {{ technitium_export_url | quote }}
+      --out {{ technitium_export_dir | quote }}
+      {{ '--include-internal' if technitium_export_include_internal | bool else '' }}
+      {{ '' if technitium_export_zone_files | bool else '--no-zone-files' }}
+    executable: python3
+  environment:
+    TECHNITIUM_TOKEN: "{{ technitium_export_api_token }}"
+  register: technitium_export_result
+  changed_when: "'UNCHANGED:' not in technitium_export_result.stdout"
+
+- name: Show result
+  ansible.builtin.debug:
+      msg: "{{ technitium_export_result.stdout_lines | default(['Export skipped (check mode)']) }}"

@@ -1,0 +1,10 @@
+# =============================================================================
+# technitium_export - defaults
+# =============================================================================
+# Use an IP so the export does not depend on DNS
+technitium_export_url: "http://dns-001.dns.gregrob.net:5380"
+technitium_export_dir: /srv/dns-export
+technitium_export_include_internal: false
+technitium_export_zone_files: true
+# API token, linked from the vault variable
+technitium_export_api_token: "{{ technitium_api_token }}"
