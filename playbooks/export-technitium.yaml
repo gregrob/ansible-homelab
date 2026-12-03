@@ -1,0 +1,15 @@
+# =============================================================================
+# Export a human readable summary of all Technitium DNS zones
+# Output is written on the target host: -e technitium_export_target=<host>
+# =============================================================================
+- name: Export Technitium DNS summary
+  hosts: technitium_export_target
+  gather_facts: false
+
+  #become: true
+
+  vars_files:
+    - ../group_vars/all/vault.yaml
+
+  roles:
+    - { role: technitium_export, tags: [export] }
