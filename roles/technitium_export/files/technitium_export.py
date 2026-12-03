@@ -104,6 +104,32 @@ def resolve(name, index, seen=()):
     return results or [([key], None)]
 
 
+def free_space(ips):
+    """Unused host addresses in every private /24 that has at least one record."""
+    nets = {}
+    for ip in ips:
+        try:
+            a = ipaddress.ip_address(ip)
+        except ValueError:
+            continue
+        if a.version == 4 and a.is_private and not (a.is_loopback or a.is_unspecified):
+            net = ipaddress.ip_network(f"{ip}/24", strict=False)
+            nets.setdefault(net, set()).add(int(a) - int(net.network_address))
+    rows = []
+    for net in sorted(nets):
+        used = nets[net] - {0, 255}
+        ranges, start = [], None
+        for host in range(1, 256):
+            if host < 255 and host not in used:
+                start = host if start is None else start
+            elif start is not None:
+                end = host - 1
+                ranges.append(f".{start}" if start == end else f".{start}-.{end}")
+                start = None
+        rows.append((net, len(used), 254 - len(used), ", ".join(ranges) or "none"))
+    return rows
+
+
 def build_summary(server, zones, records):
     index = {}
     for z in zones:
@@ -137,6 +163,13 @@ def build_summary(server, zones, records):
                  [(ip, ", ".join(sorted(by_ip[ip]["direct"], key=name_key)),
                    ", ".join(sorted(by_ip[ip]["alias"], key=name_key)))
                   for ip in sorted(by_ip, key=ip_key)])
+
+    # Disabled records and zones still count as used, so their addresses stay reserved
+    all_ips = [value_of(r) for z in zones for r in records[z["name"]] if r["type"] == "A"]
+    out += ["## Free address space (by /24)", "",
+            "Free means no A record in the exported zones. Check DHCP ranges and "
+            "static devices before using an address.", ""]
+    out += table(["Subnet", "Used", "Free", "Free addresses"], free_space(all_ips))
 
     out += ["## Alias chains", ""]
     out += table(["Alias", "Points to", "Final IP"],
