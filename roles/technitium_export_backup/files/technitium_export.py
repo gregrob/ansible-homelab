@@ -18,6 +18,7 @@ from datetime import datetime
 SKIP_TYPES = {"SOA", "RRSIG", "DNSKEY", "NSEC", "NSEC3", "NSEC3PARAM"}
 SUMMARY = "dns-summary.md"
 STAMP = "Generated: "
+CHANGE_STAMP = "Last DNS change: "
 
 
 def call(base, token, path, params=None, raw=False, timeout=30):
@@ -152,7 +153,7 @@ def build_summary(server, zones, records):
             if is_alias:
                 aliases.append((name, " -> ".join(chain[1:]), ip or "not in local zones"))
 
-    out = ["# DNS summary", "", STAMP + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z"),
+    out = ["# DNS summary", "", STAMP + datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z"),
            f"Source: {server}", "", "## Zones", ""]
     out += table(["Zone", "Type", "Status", "Records"],
                  [(z["name"] or ".", z["type"], "DISABLED" if z.get("disabled") else "enabled",
@@ -188,12 +189,34 @@ def build_summary(server, zones, records):
     return "\n".join(out)
 
 
-def write_if_changed(path, text, ignore=None):
-    def strip(s):
-        return "\n".join(l for l in s.splitlines() if not (ignore and l.startswith(ignore)))
+def write_summary(path, text):
+    """Always rewrite so 'Generated' is current; report changed only if the data moved."""
+    def data(s):
+        return [l for l in s.splitlines() if not l.startswith((STAMP, CHANGE_STAMP))]
+
+    def stamp(s, prefix):
+        return next((l[len(prefix):] for l in s.splitlines() if l.startswith(prefix)), None)
+
+    now = stamp(text, STAMP)
+    old = None
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
-            if strip(f.read()) == strip(text):
+            old = f.read()
+    changed = old is None or data(old) != data(text)
+    since = now if changed else stamp(old, CHANGE_STAMP) or stamp(old, STAMP) or now
+    lines = text.split("\n")
+    at = next(i for i, l in enumerate(lines) if l.startswith(STAMP))
+    lines.insert(at + 1, CHANGE_STAMP + since)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    os.replace(path + ".tmp", path)
+    return changed
+
+
+def write_if_changed(path, text):
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
                 return False
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         f.write(text)
@@ -232,8 +255,8 @@ def main():
             files[fname] = call(args.url, token, "/api/zones/export", {"zone": n}, raw=True)
 
     os.makedirs(args.out, exist_ok=True)
-    changed = write_if_changed(os.path.join(args.out, SUMMARY),
-                               build_summary(args.url, zones, records), ignore=STAMP)
+    changed = write_summary(os.path.join(args.out, SUMMARY),
+                            build_summary(args.url, zones, records))
 
     if not args.no_zone_files:
         zdir = os.path.join(args.out, "zones")
