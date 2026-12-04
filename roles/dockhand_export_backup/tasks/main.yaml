@@ -1,0 +1,47 @@
+---
+# Tasks: dockhand_export
+# Summarises hosts, running containers and exposed ports from Dockhand.
+
+- name: Check the API token is defined
+  ansible.builtin.assert:
+    that: dockhand_export_api_token | default('') | length > 0
+    fail_msg: "dockhand_export_api_token is empty (check dockhand_api_token in the vault)"
+    quiet: true
+
+- name: Check for commands needed by the NAS copy
+  ansible.builtin.shell:
+    cmd: 'command -v sshpass >/dev/null 2>&1 || echo sshpass'
+  register: dockhand_export_missing
+  changed_when: false
+  check_mode: false
+  when: dockhand_export_nas_enabled | bool
+
+- name: Fail if required commands are missing
+  ansible.builtin.assert:
+    that: dockhand_export_missing.stdout_lines | default([]) | length == 0
+    fail_msg: >-
+      Missing on {{ inventory_hostname }}: sshpass. Install it (e.g. add to specific_packages and
+      run the packages role), or set dockhand_export_nas_enabled: false.
+    quiet: true
+
+- name: Export Dockhand summary
+  ansible.builtin.script:
+    cmd: >-
+      dockhand_export.py
+      --url {{ dockhand_export_url | quote }}
+      --out {{ dockhand_export_dir | quote }}
+    executable: python3
+  environment:
+    DOCKHAND_TOKEN: "{{ dockhand_export_api_token }}"
+  register: dockhand_export_result
+  changed_when: "'UNCHANGED:' not in dockhand_export_result.stdout"
+
+- name: Show result
+  ansible.builtin.debug:
+    msg: "{{ dockhand_export_result.stdout_lines | default(['Export skipped (check mode)']) }}"
+
+- name: Copy the summary to the NAS
+  ansible.builtin.import_tasks: nas.yaml
+  when:
+    - dockhand_export_nas_enabled | bool
+    - not ansible_check_mode

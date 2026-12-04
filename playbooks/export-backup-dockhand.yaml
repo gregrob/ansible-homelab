@@ -1,0 +1,19 @@
+---
+# Export Dockhand Summary Playbook
+# Summarises every Dockhand environment: running containers, exposed ports and
+# links, to /srv/dockhand-export on the target hosts, then pushes the latest
+# copy to the NAS. Read-only against Dockhand.
+#
+# Usage:
+#   ansible-playbook -i inventories/local/hosts.yaml playbooks/export-backup-dockhand.yaml --ask-vault-pass
+
+- name: Export Dockhand Summary
+  hosts: dockhand_export_target
+  gather_facts: false
+
+  vars_files:
+    - ../group_vars/all/vault.yaml
+    - ../group_vars/all/nas.yaml
+
+  roles:
+    - { role: dockhand_export_backup, tags: [export] }

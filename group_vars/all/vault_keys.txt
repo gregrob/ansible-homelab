@@ -1,6 +1,7 @@
 ansible_controller_pubkey: ''
 backup_encryption_passphrase: ''
 debian_admin_password: ''
+dockhand_api_token: ''
 flashstor_admin_password: ''
 flashstor_host: ''
 flashstor_ip: ''

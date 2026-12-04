@@ -1,0 +1,22 @@
+---
+# Tasks: dockhand_export (NAS copy)
+# Pushes the latest summary only (overwritten each run) to the NAS via SCP.
+
+- name: Ensure destination directory exists on NAS
+  ansible.builtin.command:
+    cmd: "sshpass -e ssh -o StrictHostKeyChecking=accept-new {{ dockhand_export_nas_user }}@{{ dockhand_export_nas_host }} 'mkdir -p {{ dockhand_export_nas_dest_dir }}'"
+  environment:
+    SSHPASS: "{{ dockhand_export_nas_password }}"
+  changed_when: false
+  no_log: true
+
+- name: Push latest summary to NAS via SCP
+  ansible.builtin.command:
+    cmd: >
+      sshpass -e scp -o StrictHostKeyChecking=accept-new
+      {{ dockhand_export_dir }}/dockhand-summary.md
+      {{ dockhand_export_nas_user }}@{{ dockhand_export_nas_host }}:{{ dockhand_export_nas_dest_dir }}/{{ inventory_hostname }}-dockhand-summary-latest.md
+  environment:
+    SSHPASS: "{{ dockhand_export_nas_password }}"
+  changed_when: false
+  no_log: true

@@ -1,0 +1,15 @@
+---
+# Role Defaults: dockhand_export
+
+dockhand_export_url: "http://dockhand.cntr.gregrob.net:3000"
+dockhand_export_dir: /srv/dockhand-export
+
+# API token, linked from the vault variable
+dockhand_export_api_token: "{{ dockhand_api_token }}"
+
+# NAS copy of the latest summary (inherits from group_vars/all/nas.yaml)
+dockhand_export_nas_enabled: true
+dockhand_export_nas_host: "{{ nas_host }}"
+dockhand_export_nas_user: "{{ nas_user }}"
+dockhand_export_nas_password: "{{ nas_password }}"
+dockhand_export_nas_dest_dir: "{{ nas_folder_dockhand_export }}"

@@ -20,3 +20,6 @@ nas_folder_ansible_backup: "/share/server-ansible/backups"
 
 # Technitium DNS Backup Destination Path
 nas_folder_technitium_export: "/share/server-backup/application/technitium"
+
+# Dockhand Backup Destination Path
+nas_folder_dockhand_export: "/share/server-backup/application/dockhand"

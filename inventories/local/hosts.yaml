@@ -152,7 +152,11 @@ all:
     technitium_export_target:
       hosts:
         atlantis.mgmt.gregrob.net: {}
-        
+
+    dockhand_export_target:
+      hosts:
+        atlantis.mgmt.gregrob.net: {}
+
     git_targets:
       children:
         lxcs:
