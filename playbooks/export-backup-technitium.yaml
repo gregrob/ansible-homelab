@@ -5,7 +5,7 @@
 # archive (AES256) and the latest summary to the NAS. Read-only against Technitium.
 #
 # Usage:
-#   ansible-playbook -i inventories/local/hosts.yaml playbooks/technitium-export-backup.yaml --ask-vault-pass
+#   ansible-playbook -i inventories/local/hosts.yaml playbooks/export-backup-technitium.yaml --ask-vault-pass
 
 - name: Export Technitium DNS Summary
   hosts: technitium_export_target
