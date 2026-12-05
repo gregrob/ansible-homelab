@@ -9,11 +9,6 @@ all:
         localhost:
           ansible_connection: local
 
-    configure_target:
-      hosts:
-        #nut-001.trusted.max.lan: {}
-        {}
-
     # Unmanaged hosts
     unmanaged:
       hosts:
