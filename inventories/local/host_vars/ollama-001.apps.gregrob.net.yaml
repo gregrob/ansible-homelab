@@ -23,10 +23,9 @@ network_interfaces:
     purpose: "primary interface for all traffic"
     firewalled: false
 
-# NFS shares to be mounted. NOTE: For LXCs, these entries are for reference
-# only — the actual mount points are defined via bind mounts in the
-# Proxmox host's LXC .conf, not by this role.
+# NFS shares to be mounted
 nfs_mounts:
   - share: /volume1/server-mounts/application/ollama
     mountpoint: ollama
     mode: rw
+    mount_in_guest: true
