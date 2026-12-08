@@ -31,10 +31,9 @@ network_interfaces:
     purpose: "user web ui & direct video streaming (authenticated)"
     firewalled: false
 
-# NFS shares to be mounted. NOTE: For LXCs, these entries are for reference
-# only — the actual mount points are defined via bind mounts in the
-# Proxmox host's LXC .conf, not by this role.
+# NFS shares to be mounted
 nfs_mounts:
   - share: /volume1/server-mounts/application/frigate-poseidon
     mountpoint: frigate-data
     mode: rw
+    mount_in_guest: true
