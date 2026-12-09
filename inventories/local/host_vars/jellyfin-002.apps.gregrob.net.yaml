@@ -37,37 +37,42 @@ network_interfaces:
     purpose: "user web ui, direct video streaming & network discovery - home vlan"
     firewalled: false
 
-# NFS shares to be mounted. NOTE: For LXCs, these entries are for reference
-# only — the actual mount points are defined via bind mounts in the
-# Proxmox host's LXC .conf, not by this role.
+# NFS shares to be mounted
 nfs_mounts:
   
   # Media libraries
   - share: /volume1/media
     mountpoint: media
     mode: ro
+    mount_in_guest: true
   - share: /volume1/photo-library
     mountpoint: photo-library
     mode: ro
+    mount_in_guest: true
   - share: /volume1/video
     mountpoint: video
     mode: ro
+    mount_in_guest: true
   
   # Downloads
   - share: /volume1/downloads/qbittorrent/complete/movies
     mountpoint: downloads/movies
     mode: ro
+    mount_in_guest: true
   - share: /volume1/downloads/qbittorrent/complete/tv
     mountpoint: downloads/tv
     mode: ro
+    mount_in_guest: true
   - share: /volume1/downloads/qbittorrent-pub/complete
     mountpoint: downloads/qbittorrent-pub
     mode: ro
+    mount_in_guest: true
 
   # For transcodes
   - share: /volume1/server-mounts/application/jellyfin
     mountpoint: data
     mode: rw
+    mount_in_guest: true
 
   # New media library - linked to arr stack
   - share: /volume1/arr
