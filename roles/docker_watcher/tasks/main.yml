@@ -252,21 +252,28 @@
     # an unresolved repo still gets a row instead of disappearing.
     # Status labels ('resolved' / 'no_match' / 'fetch_failed') decide
     # what shows in the AVAILABLE column; only 'resolved' can star.
+    #
+    # Version comparison ignores a leading "v" on both sides, so a
+    # running "v3.8.3" is not flagged against an available "3.8.3".
+    # The displayed values (current_tags, latest_tag) keep the original
+    # tag strings exactly as the registry / container reported them.
     display_rows: >-
       {%- set rows = [] -%}
       {%- set repo_list = ((docker_watcher_hub_repos | default([])) + (docker_watcher_ghcr_repos | default([]))) | unique | sort -%}
       {%- for repo in repo_list -%}
         {%- set latest_tag = docker_watcher_latest_stable.get(repo, '') -%}
+        {%- set latest_norm = latest_tag | regex_replace('^v', '') -%}
         {%- set status = docker_watcher_check_status.get(repo, 'fetch_failed') -%}
         {%- set checked = status == 'resolved' -%}
         {%- set current_tags = (fleet_version_summary[repo].keys() | list) if fleet_version_summary[repo] is defined else [] -%}
-        {%- set up_to_date = (current_tags == [latest_tag]) if (checked and current_tags) else true -%}
+        {%- set current_norm = current_tags | map('regex_replace', '^v', '') | unique | list -%}
+        {%- set up_to_date = (current_norm == [latest_norm]) if (checked and current_tags) else true -%}
         {%- set outdated_hosts = [] -%}
         {%- set total_hosts = 0 -%}
         {%- if checked and fleet_version_summary[repo] is defined -%}
           {%- set total_hosts = (fleet_version_summary[repo].values() | map('length') | sum) -%}
           {%- for tag, nodes in fleet_version_summary[repo].items() -%}
-            {%- if tag != latest_tag -%}
+            {%- if (tag | regex_replace('^v', '')) != latest_norm -%}
               {%- set _ = outdated_hosts.extend(nodes | map('regex_replace', '\..*$', '') | list) -%}
             {%- endif -%}
           {%- endfor -%}
